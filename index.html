@@ -26,6 +26,12 @@
   </header>
 
   <main class="max-w-xl mx-auto w-full p-4 flex-1">
+    
+    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 mb-4">
+      <label class="block text-xs font-bold text-slate-600 mb-1">GEMINI API KEY</label>
+      <input type="password" id="apiKeyInput" placeholder="Gemini API 키를 입력하세요" class="w-full text-xs p-2.5 border border-slate-300 rounded-xl focus:outline-emerald-500">
+    </div>
+
     <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 mb-6 transition-all hover:shadow-md">
       <div class="text-center mb-4">
         <h2 class="text-xl font-bold text-slate-800">식단 사진을 분석해보세요</h2>
@@ -83,7 +89,7 @@
       </div>
     </div>
 
-    <div id="resultView" class="hidden space-y-6">
+    <div id="resultView" class="hidden space-y-6 mb-6">
       <div class="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-3xl p-6 text-white shadow-xl shadow-emerald-500/10">
         <div class="flex justify-between items-start mb-4">
           <div>
@@ -129,15 +135,113 @@
         <div id="resItemsList" class="space-y-3"></div>
       </div>
     </div>
+
+    <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 mb-6">
+      <h3 class="font-bold text-slate-800 text-base mb-3 flex items-center gap-2">
+        <i class="fa-solid fa-comments text-emerald-500"></i> 사용자 의견 게시판
+      </h3>
+      
+      <div class="flex gap-2 mb-4">
+        <input type="text" id="feedbackInput" placeholder="의견이나 피드백을 입력해주세요." class="flex-1 text-sm p-3 border border-slate-200 rounded-xl focus:outline-emerald-500">
+        <button id="btnSubmitFeedback" class="bg-emerald-500 hover:bg-emerald-600 text-white px-4 py-3 rounded-xl font-bold text-sm transition-colors flex items-center gap-1 shrink-0">
+          <i class="fa-solid fa-paper-plane"></i> 등록
+        </button>
+      </div>
+
+      <div id="boardList" class="space-y-2 max-h-60 overflow-y-auto pr-1">
+        <p class="text-xs text-slate-400 text-center py-4">게시글을 불러오는 중입니다...</p>
+      </div>
+    </div>
+
   </main>
 
   <footer class="text-center py-6 text-xs text-slate-400">
     <p>AI 분석 결과는 참고용이며, 실제 영양 성분과 차이가 있을 수 있습니다.</p>
   </footer>
 
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+    import { getFirestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+    // 전달해주신 Firebase 설정값 적용
+    const firebaseConfig = {
+      apiKey: "AIzaSyDF8nn6pNgWOB6gh15KTfqXicZgH3O2NfA",
+      authDomain: "board-b1972.firebaseapp.com",
+      projectId: "board-b1972",
+      storageBucket: "board-b1972.firebasestorage.app",
+      messagingSenderId: "56866708161",
+      appId: "1:56866708161:web:c19ea09dd820ddcdfd1240"
+    };
+
+    // Firebase 초기화
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    const feedbackInput = document.getElementById('feedbackInput');
+    const btnSubmitFeedback = document.getElementById('btnSubmitFeedback');
+    const boardList = document.getElementById('boardList');
+
+    // ① 글 등록 (Firestore에 저장)
+    async function addFeedback() {
+      const text = feedbackInput.value.trim();
+      if (!text) {
+        alert('의견을 입력해주세요.');
+        return;
+      }
+
+      try {
+        btnSubmitFeedback.disabled = true;
+        await addDoc(collection(db, "feedbacks"), {
+          content: text,
+          createdAt: serverTimestamp()
+        });
+        feedbackInput.value = '';
+      } catch (e) {
+        console.error("Firestore 저장 오류:", e);
+        alert("글 등록 중 오류가 발생했습니다: " + e.message);
+      } finally {
+        btnSubmitFeedback.disabled = false;
+      }
+    }
+
+    btnSubmitFeedback.addEventListener('click', addFeedback);
+    feedbackInput.addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') addFeedback();
+    });
+
+    // ②, ⑤ 앱 실행 시 Firestore 글 불러오기 (최신순 실시간 동기화)
+    const q = query(collection(db, "feedbacks"), orderBy("createdAt", "desc"));
+    onSnapshot(q, (snapshot) => {
+      boardList.innerHTML = '';
+      if (snapshot.empty) {
+        boardList.innerHTML = '<p class="text-xs text-slate-400 text-center py-4">등록된 의견이 없습니다.</p>';
+        return;
+      }
+
+      snapshot.forEach((doc) => {
+        const data = doc.data();
+        const dateStr = data.createdAt ? new Date(data.createdAt.seconds * 1000).toLocaleString('ko-KR', {
+          month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit'
+        }) : '방금 전';
+
+        const itemEl = document.createElement('div');
+        itemEl.className = 'p-3 bg-slate-50 rounded-xl border border-slate-100 flex flex-col justify-between';
+        itemEl.innerHTML = `
+          <p class="text-sm text-slate-800 break-words">${data.content}</p>
+          <span class="text-[10px] text-slate-400 mt-1 self-end">${dateStr}</span>
+        `;
+        boardList.appendChild(itemEl);
+      });
+    }, (error) => {
+      console.error("Firestore 수신 오류:", error);
+      boardList.innerHTML = `<p class="text-xs text-rose-400 text-center py-4">목록을 불러오지 못했습니다. Firestore 색인 및 규칙 설정을 확인해주세요.</p>`;
+    });
+  </script>
+
   <script>
     let base64Image = null;
 
+    const apiKeyInput = document.getElementById('apiKeyInput');
     const fileInput = document.getElementById('fileInput');
     const cameraInput = document.getElementById('cameraInput');
     const imageContainer = document.getElementById('imageContainer');
@@ -168,7 +272,48 @@
     cameraInput.addEventListener('change', handleFileSelect);
     btnAnalyze.addEventListener('click', analyzeMeal);
 
-    function handleFileSelect(e) {
+    function processAndResizeImage(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.readAsDataURL(file);
+        reader.onload = (e) => {
+          const img = new Image();
+          img.src = e.target.result;
+          img.onload = () => {
+            const canvas = document.createElement('canvas');
+            const MAX_WIDTH = 1024;
+            const MAX_HEIGHT = 1024;
+            let width = img.width;
+            let height = img.height;
+
+            if (width > height) {
+              if (width > MAX_WIDTH) {
+                height *= MAX_WIDTH / width;
+                width = MAX_WIDTH;
+              }
+            } else {
+              if (height > MAX_HEIGHT) {
+                width *= MAX_HEIGHT / height;
+                height = MAX_HEIGHT;
+              }
+            }
+
+            canvas.width = width;
+            canvas.height = height;
+
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, width, height);
+
+            const resizedBase64 = canvas.toDataURL('image/jpeg', 0.85);
+            resolve(resizedBase64);
+          };
+          img.onerror = (err) => reject(err);
+        };
+        reader.onerror = (err) => reject(err);
+      });
+    }
+
+    async function handleFileSelect(e) {
       const file = e.target.files[0];
       if (!file) return;
 
@@ -177,20 +322,17 @@
         return;
       }
 
-      const reader = new FileReader();
-      reader.readAsDataURL(file);
-      reader.onload = (event) => {
-        base64Image = event.target.result;
+      try {
+        base64Image = await processAndResizeImage(file);
         previewImg.src = base64Image;
         previewImg.classList.remove('hidden');
         uploadPlaceholder.classList.add('hidden');
         reselectBtn.classList.remove('hidden');
         btnAnalyze.disabled = false;
         hideError();
-      };
-      reader.onerror = () => {
-        showError('이미지를 읽는 과정에서 오류가 발생했습니다.');
-      };
+      } catch (err) {
+        showError('이미지를 처리하는 과정에서 오류가 발생했습니다.');
+      }
     }
 
     function resetImageSelection() {
@@ -212,79 +354,30 @@
         return;
       }
 
+      const apiKey = apiKeyInput.value.trim();
+      if (!apiKey) {
+        showError('Gemini API 키를 입력해 주세요.');
+        return;
+      }
+
       hideError();
       resultView.classList.add('hidden');
       loadingUI.classList.remove('hidden');
       btnAnalyze.disabled = true;
 
       try {
-        const response = await fetch('/api/generate', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ image: base64Image })
-        });
+        const base64Data = base64Image.replace(/^data:image\/\w+;base64,/, '');
+        const mimeType = 'image/jpeg';
 
-        const data = await response.json();
+        const systemPrompt = `
+          당신은 임상 영양사 및 AI 이미지 분석 전문가입니다.
+          제공된 음식/급식 사진을 분석하여 다음 항목을 정확히 추출하세요:
+          1. 인식된 각 음식 메뉴와 예상 칼로리/영양소(탄수화물, 단백질, 지방).
+          2. 총 칼로리 및 총 영양소 합계.
+          3. 영양 균형 평점 (1~10점) 및 건강한 식습관을 위한 조언/피드백.
 
-        if (!response.ok) {
-          throw new Error(data.error || '음식 분석에 실패했습니다.');
-        }
-
-        renderResult(data);
-
-      } catch (err) {
-        showError(err.message || '네트워크 오류가 발생했습니다. 다시 시도해주세요.');
-      } finally {
-        loadingUI.classList.add('hidden');
-        btnAnalyze.disabled = false;
-      }
-    }
-
-    function renderResult(data) {
-      document.getElementById('resTotalCal').textContent = data.totalCalories?.toLocaleString() || 0;
-      document.getElementById('resScore').textContent = `${data.score || 0} / 10`;
-      document.getElementById('resCarbs').textContent = `${data.macros?.carbs || 0}g`;
-      document.getElementById('resProtein').textContent = `${data.macros?.protein || 0}g`;
-      document.getElementById('resFat').textContent = `${data.macros?.fat || 0}g`;
-      document.getElementById('resFeedback').textContent = data.feedback || '분석 내용이 없습니다.';
-
-      const listContainer = document.getElementById('resItemsList');
-      listContainer.innerHTML = '';
-
-      if (data.items && data.items.length > 0) {
-        data.items.forEach(item => {
-          const itemEl = document.createElement('div');
-          itemEl.className = 'flex items-center justify-between p-3.5 bg-slate-50 rounded-2xl border border-slate-100';
-          itemEl.innerHTML = `
-            <div>
-              <p class="font-bold text-slate-800 text-sm">${item.name}</p>
-              <p class="text-xs text-slate-400 mt-0.5">분량: ${item.portion} | 탄: ${item.carbs}g · 단: ${item.protein}g · 지: ${item.fat}g</p>
-            </div>
-            <div class="text-right">
-              <span class="font-bold text-emerald-600 text-sm">${item.calories}</span>
-              <span class="text-xs text-slate-400"> kcal</span>
-            </div>
-          `;
-          listContainer.appendChild(itemEl);
-        });
-      } else {
-        listContainer.innerHTML = '<p class="text-xs text-slate-400 text-center py-2">인식된 세부 메뉴 정보가 없습니다.</p>';
-      }
-
-      resultView.classList.remove('hidden');
-      resultView.scrollIntoView({ behavior: 'smooth' });
-    }
-
-    function showError(msg) {
-      errorMessage.textContent = msg;
-      errorAlert.classList.remove('hidden');
-    }
-
-    function hideError() {
-      errorAlert.classList.add('hidden');
-    }
-  </script>
-</body>
-</html>
+          응답은 반드시 아래 JSON 구조로만 반환해야 합니다:
+          {
+            "totalCalories": number,
+            "macros": {
+              "carbs": number,
