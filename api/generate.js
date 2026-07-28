@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { image } = req.body;
+    const { image } = req.body || {};
     if (!image) {
       return res.status(400).json({ error: '이미지 데이터가 전달되지 않았습니다.' });
     }
@@ -82,7 +82,7 @@ export default async function handler(req, res) {
 
     let response;
     let attempt = 0;
-    const maxRetries = 5;
+    const maxRetries = 3;
 
     while (attempt < maxRetries) {
       try {
@@ -103,8 +103,7 @@ export default async function handler(req, res) {
 
       attempt++;
       if (attempt < maxRetries) {
-        const delay = Math.pow(2, attempt - 1) * 1000;
-        await new Promise((resolve) => setTimeout(resolve, delay));
+        await new Promise((resolve) => setTimeout(resolve, 1000));
       }
     }
 
