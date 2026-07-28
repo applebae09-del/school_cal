@@ -1,4 +1,4 @@
-// Next.js API Route 용량 제한 확장 (대용량 이미지 수신 설정)
+// Next.js API Route 용량 제한 확장 (대용량 이미지 수신)
 export const config = {
   api: {
     bodyParser: {
@@ -81,11 +81,12 @@ export default async function handler(req, res) {
       }
     };
 
-    // 지수 백오프(Exponential Backoff) 적용 재시도 로직
+    // gemini-3.0-flash-lite 모델 적용
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.0-flash-lite:generateContent?key=${apiKey}`;
+
     let response;
     let attempt = 0;
     const maxRetries = 5;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite-preview-09-2025:generateContent?key=${apiKey}`;
 
     while (attempt < maxRetries) {
       try {
@@ -101,7 +102,7 @@ export default async function handler(req, res) {
           break;
         }
       } catch (err) {
-        // 네트워크 에러 시 계속 진행
+        // 네트워크 에러 발생 시 계속 재시도
       }
 
       attempt++;
@@ -112,9 +113,13 @@ export default async function handler(req, res) {
     }
 
     if (!response || !response.ok) {
-      const errorText = await response?.text();
-      console.error('Gemini API 오류:', errorText);
-      return res.status(500).json({ error: 'Gemini API 호출에 실패하였습니다.' });
+      const errorData = await response?.json().catch(() => ({}));
+      const detailedMessage = errorData.error?.message || response?.statusText || 'API 호출 실패';
+      console.error('Gemini API 오류 상세:', errorData);
+      
+      return res.status(response?.status || 500).json({ 
+        error: `Gemini API 호출 실패 (${response?.status || 500}): ${detailedMessage}` 
+      });
     }
 
     const data = await response.json();
@@ -124,7 +129,7 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: '분석 결과를 생성하지 못했습니다.' });
     }
 
-    // JSON 결과 텍스트 정제
+    // 마크다운 응답 태그 제거 및 정제
     resultText = resultText.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
 
     const parsedData = JSON.parse(resultText);
