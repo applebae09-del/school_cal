@@ -26,11 +26,6 @@
   </header>
 
   <main class="max-w-xl mx-auto w-full p-4 flex-1">
-    
-    <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 mb-4">
-      <label class="block text-xs font-bold text-slate-600 mb-1">GEMINI API KEY</label>
-      <input type="password" id="apiKeyInput" placeholder="Gemini API 키를 입력하세요" class="w-full text-xs p-2.5 border border-slate-300 rounded-xl focus:outline-emerald-500">
-    </div>
 
     <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 mb-6 transition-all hover:shadow-md">
       <div class="text-center mb-4">
@@ -163,7 +158,6 @@
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
     import { getFirestore, collection, addDoc, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-    // 전달해주신 Firebase 설정값 적용
     const firebaseConfig = {
       apiKey: "AIzaSyDF8nn6pNgWOB6gh15KTfqXicZgH3O2NfA",
       authDomain: "board-b1972.firebaseapp.com",
@@ -173,7 +167,6 @@
       appId: "1:56866708161:web:c19ea09dd820ddcdfd1240"
     };
 
-    // Firebase 초기화
     const app = initializeApp(firebaseConfig);
     const db = getFirestore(app);
 
@@ -181,7 +174,6 @@
     const btnSubmitFeedback = document.getElementById('btnSubmitFeedback');
     const boardList = document.getElementById('boardList');
 
-    // ① 글 등록 (Firestore에 저장)
     async function addFeedback() {
       const text = feedbackInput.value.trim();
       if (!text) {
@@ -209,7 +201,6 @@
       if (e.key === 'Enter') addFeedback();
     });
 
-    // ②, ⑤ 앱 실행 시 Firestore 글 불러오기 (최신순 실시간 동기화)
     const q = query(collection(db, "feedbacks"), orderBy("createdAt", "desc"));
     onSnapshot(q, (snapshot) => {
       boardList.innerHTML = '';
@@ -234,14 +225,13 @@
       });
     }, (error) => {
       console.error("Firestore 수신 오류:", error);
-      boardList.innerHTML = `<p class="text-xs text-rose-400 text-center py-4">목록을 불러오지 못했습니다. Firestore 색인 및 규칙 설정을 확인해주세요.</p>`;
+      boardList.innerHTML = `<p class="text-xs text-rose-400 text-center py-4">목록을 불러오지 못했습니다.</p>`;
     });
   </script>
 
   <script>
     let base64Image = null;
 
-    const apiKeyInput = document.getElementById('apiKeyInput');
     const fileInput = document.getElementById('fileInput');
     const cameraInput = document.getElementById('cameraInput');
     const imageContainer = document.getElementById('imageContainer');
@@ -271,6 +261,15 @@
     fileInput.addEventListener('change', handleFileSelect);
     cameraInput.addEventListener('change', handleFileSelect);
     btnAnalyze.addEventListener('click', analyzeMeal);
+
+    function showError(msg) {
+      errorMessage.textContent = msg;
+      errorAlert.classList.remove('hidden');
+    }
+
+    function hideError() {
+      errorAlert.classList.add('hidden');
+    }
 
     function processAndResizeImage(file) {
       return new Promise((resolve, reject) => {
@@ -354,30 +353,61 @@
         return;
       }
 
-      const apiKey = apiKeyInput.value.trim();
-      if (!apiKey) {
-        showError('Gemini API 키를 입력해 주세요.');
-        return;
-      }
-
       hideError();
       resultView.classList.add('hidden');
       loadingUI.classList.remove('hidden');
       btnAnalyze.disabled = true;
 
       try {
-        const base64Data = base64Image.replace(/^data:image\/\w+;base64,/, '');
-        const mimeType = 'image/jpeg';
+        // 서버리스 API 경로 (/api/generate) 호출
+        const response = await fetch('/api/generate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ image: base64Image })
+        });
 
-        const systemPrompt = `
-          당신은 임상 영양사 및 AI 이미지 분석 전문가입니다.
-          제공된 음식/급식 사진을 분석하여 다음 항목을 정확히 추출하세요:
-          1. 인식된 각 음식 메뉴와 예상 칼로리/영양소(탄수화물, 단백질, 지방).
-          2. 총 칼로리 및 총 영양소 합계.
-          3. 영양 균형 평점 (1~10점) 및 건강한 식습관을 위한 조언/피드백.
+        const data = await response.json();
 
-          응답은 반드시 아래 JSON 구조로만 반환해야 합니다:
-          {
-            "totalCalories": number,
-            "macros": {
-              "carbs": number,
+        if (!response.ok) {
+          throw new Error(data.error || '분석 중 오류가 발생했습니다.');
+        }
+
+        // 결과 렌더링
+        document.getElementById('resTotalCal').textContent = data.totalCalories || 0;
+        document.getElementById('resScore').textContent = `${data.score || 0} / 10`;
+        document.getElementById('resCarbs').textContent = `${data.macros?.carbs || 0}g`;
+        document.getElementById('resProtein').textContent = `${data.macros?.protein || 0}g`;
+        document.getElementById('resFat').textContent = `${data.macros?.fat || 0}g`;
+        document.getElementById('resFeedback').textContent = data.feedback || '영양 피드백이 제공되지 않았습니다.';
+
+        const itemsList = document.getElementById('resItemsList');
+        itemsList.innerHTML = '';
+
+        if (data.items && data.items.length > 0) {
+          data.items.forEach(item => {
+            const itemCard = document.createElement('div');
+            itemCard.className = 'p-3 bg-slate-50 rounded-2xl border border-slate-100 flex justify-between items-center';
+            itemCard.innerHTML = `
+              <div>
+                <p class="font-bold text-slate-800 text-sm">${item.name}</p>
+                <p class="text-xs text-slate-400 mt-0.5">${item.portion || ''} · 탄 ${item.carbs || 0}g, 단 ${item.protein || 0}g, 지 ${item.fat || 0}g</p>
+              </div>
+              <span class="font-bold text-emerald-600 text-sm">${item.calories} kcal</span>
+            `;
+            itemsList.appendChild(itemCard);
+          });
+        }
+
+        resultView.classList.remove('hidden');
+      } catch (err) {
+        showError(err.message || '이미지 분석을 완료할 수 없습니다.');
+      } finally {
+        loadingUI.classList.add('hidden');
+        btnAnalyze.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
