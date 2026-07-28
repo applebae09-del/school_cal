@@ -30,11 +30,11 @@ export default async function handler(req, res) {
       {
         "totalCalories": number,
         "macros": {
-          "carbs": number, // 그램(g)
-          "protein": number, // 그램(g)
-          "fat": number // 그램(g)
+          "carbs": number,
+          "protein": number,
+          "fat": number
         },
-        "score": number, // 1 ~ 10
+        "score": number,
         "items": [
           {
             "name": "음식명",
@@ -72,11 +72,12 @@ export default async function handler(req, res) {
       }
     };
 
-    // 지수 백오프(Exponential Backoff) 적용 재시도 로직
+    // 올바른 모델 Endpoint 사용 (gemini-1.5-flash)
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+
     let response;
     let attempt = 0;
     const maxRetries = 5;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite-preview-09-2025:generateContent?key=${apiKey}`;
 
     while (attempt < maxRetries) {
       try {
@@ -92,7 +93,7 @@ export default async function handler(req, res) {
           break;
         }
       } catch (err) {
-        // 네트워크 에러 시 계속 진행
+        // 네트워크 에러 발생 시 재시도
       }
 
       attempt++;
@@ -104,16 +105,19 @@ export default async function handler(req, res) {
 
     if (!response || !response.ok) {
       const errorText = await response?.text();
-      console.error('Gemini API 오류:', errorText);
+      console.error('Gemini API 오류 상세:', errorText);
       return res.status(500).json({ error: 'Gemini API 호출에 실패하였습니다.' });
     }
 
     const data = await response.json();
-    const resultText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    let resultText = data.candidates?.[0]?.content?.parts?.[0]?.text;
 
     if (!resultText) {
       return res.status(500).json({ error: '분석 결과를 생성하지 못했습니다.' });
     }
+
+    // 마크다운 형태의 백틱 블록이 포함되어 전송될 경우 정제
+    resultText = resultText.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
 
     const parsedData = JSON.parse(resultText);
     return res.status(200).json(parsedData);
