@@ -1,4 +1,4 @@
-// Next.js API Route 용량 제한 확장 (대용량 이미지 수신)
+// Next.js API Route 용량 제한 확장 (대용량 이미지 전송 대응)
 export const config = {
   api: {
     bodyParser: {
@@ -81,7 +81,7 @@ export default async function handler(req, res) {
       }
     };
 
-    // gemini-3.0-flash-lite 모델 적용
+    // 요청하신 gemini-3.0-flash-lite 모델 적용
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.0-flash-lite:generateContent?key=${apiKey}`;
 
     let response;
@@ -102,7 +102,7 @@ export default async function handler(req, res) {
           break;
         }
       } catch (err) {
-        // 네트워크 에러 발생 시 계속 재시도
+        // 네트워크 연결 시 재시도
       }
 
       attempt++;
@@ -129,7 +129,7 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: '분석 결과를 생성하지 못했습니다.' });
     }
 
-    // 마크다운 응답 태그 제거 및 정제
+    // 마크다운 형태 응답 정제
     resultText = resultText.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
 
     const parsedData = JSON.parse(resultText);
