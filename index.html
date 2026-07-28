@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 급식 & 음식 칼로리 분석기</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Pretendard:wght@300;400;600;700&display=swap');
+    body {
+      font-family: 'Pretendard', sans-serif;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col justify-between">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+    <div class="max-w-xl mx-auto px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <div class="bg-emerald-500 text-white p-2 rounded-xl shadow-md">
+          <i class="fa-solid fa-utensils text-lg"></i>
+        </div>
+        <h1 class="font-bold text-lg text-slate-800">AI 영양사 도우미</h1>
+      </div>
+      <span class="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full">스마트 급식 분석</span>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="max-w-xl mx-auto w-full p-4 flex-1">
+
+    <!-- Upload/Capture Card -->
+    <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-100 mb-6 transition-all hover:shadow-md">
+      <div class="text-center mb-4">
+        <h2 class="text-xl font-bold text-slate-800">식단 사진을 분석해보세요</h2>
+        <p class="text-sm text-slate-500 mt-1">급식판이나 음식 사진을 찍거나 업로드하세요</p>
+      </div>
+
+      <!-- Image Preview Area -->
+      <div id="imageContainer" class="relative w-full h-64 bg-slate-100 rounded-2xl border-2 border-dashed border-slate-300 flex flex-col items-center justify-center overflow-hidden cursor-pointer group hover:border-emerald-500 transition-colors">
+        <img id="previewImg" class="hidden w-full h-full object-cover" alt="식단 사진 미리보기">
+        
+        <div id="uploadPlaceholder" class="flex flex-col items-center p-4 text-center">
+          <div class="w-16 h-16 bg-emerald-50 text-emerald-500 rounded-full flex items-center justify-center mb-3 group-hover:scale-110 transition-transform">
+            <i class="fa-solid fa-camera text-2xl"></i>
+          </div>
+          <p class="font-semibold text-slate-700">사진 찍기 또는 이미지 업로드</p>
+          <p class="text-xs text-slate-400 mt-1">JPG, PNG, WEBP 지원</p>
+        </div>
+
+        <button id="reselectBtn" class="hidden absolute top-3 right-3 bg-black/60 hover:bg-black/80 text-white text-xs px-3 py-1.5 rounded-full backdrop-blur-md transition-all">
+          <i class="fa-solid fa-rotate-right mr-1"></i> 다시 선택
+        </button>
+      </div>
+
+      <!-- Hidden Input Files -->
+      <input type="file" id="fileInput" accept="image/*" class="hidden">
+      <input type="file" id="cameraInput" accept="image/*" capture="environment" class="hidden">
+
+      <!-- Action Buttons -->
+      <div class="grid grid-cols-2 gap-3 mt-4">
+        <button id="btnCamera" class="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 py-3 rounded-xl font-semibold transition-colors">
+          <i class="fa-solid fa-camera text-emerald-600"></i> 카메라 촬영
+        </button>
+        <button id="btnGallery" class="flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 py-3 rounded-xl font-semibold transition-colors">
+          <i class="fa-solid fa-image text-emerald-600"></i> 앨범에서 선택
+        </button>
+      </div>
+
+      <!-- Submit Button -->
+      <button id="btnAnalyze" disabled class="w-full mt-4 bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-200 disabled:text-slate-400 text-white py-3.5 rounded-xl font-bold text-base shadow-lg shadow-emerald-500/20 disabled:shadow-none transition-all flex items-center justify-center gap-2">
+        <i class="fa-solid fa-wand-magic-sparkles"></i> AI 칼로리 분석 시작
+      </button>
+    </div>
+
+    <!-- Loading UI -->
+    <div id="loadingUI" class="hidden bg-white rounded-3xl p-8 shadow-sm border border-slate-100 text-center my-6">
+      <div class="inline-block relative w-20 h-20 mb-4">
+        <div class="absolute inset-0 rounded-full border-4 border-emerald-100 border-t-emerald-500 animate-spin"></div>
+        <div class="absolute inset-0 flex items-center justify-center text-emerald-500">
+          <i class="fa-solid fa-brain text-2xl animate-pulse"></i>
+        </div>
+      </div>
+      <h3 class="text-lg font-bold text-slate-800">AI가 음식을 분석하는 중입니다...</h3>
+      <p class="text-sm text-slate-500 mt-1">메뉴 구성과 영양 성분을 계산하고 있어요.</p>
+    </div>
+
+    <!-- Error Alert -->
+    <div id="errorAlert" class="hidden bg-rose-50 border border-rose-200 text-rose-700 p-4 rounded-2xl mb-6 text-sm flex items-start gap-3">
+      <i class="fa-solid fa-circle-exclamation text-lg text-rose-500 mt-0.5"></i>
+      <div class="flex-1">
+        <p id="errorMessage" class="font-medium"></p>
+      </div>
+    </div>
+
+    <!-- Result View -->
+    <div id="resultView" class="hidden space-y-6">
+
+      <!-- Total Summary Card -->
+      <div class="bg-gradient-to-br from-emerald-500 to-teal-600 rounded-3xl p-6 text-white shadow-xl shadow-emerald-500/10">
+        <div class="flex justify-between items-start mb-4">
+          <div>
+            <span class="text-emerald-100 text-xs font-semibold uppercase tracking-wider">총 섭취 칼로리</span>
+            <div class="flex items-baseline gap-1 mt-1">
+              <span id="resTotalCal" class="text-4xl font-black">0</span>
+              <span class="text-emerald-100 text-lg font-medium">kcal</span>
+            </div>
+          </div>
+          <div class="bg-white/20 backdrop-blur-md px-3 py-1.5 rounded-2xl text-right">
+            <span class="text-xs text-emerald-100 block">영양 점수</span>
+            <span id="resScore" class="text-lg font-bold">0 / 10</span>
+          </div>
+        </div>
+
+        <!-- Macro Breakdown Bars -->
+        <div class="grid grid-cols-3 gap-2 bg-white/10 backdrop-blur-md p-3 rounded-2xl">
+          <div class="text-center">
+            <span class="text-xs text-emerald-100 block">탄수화물</span>
+            <span id="resCarbs" class="font-bold text-sm">0g</span>
+          </div>
+          <div class="text-center border-x border-white/10">
+            <span class="text-xs text-emerald-100 block">단백질</span>
+            <span id="resProtein" class="font-bold text-sm">0g</span>
+          </div>
+          <div class="text-center">
+            <span class="text-xs text-emerald-100 block">지방</span>
+            <span id="resFat" class="font-bold text-sm">0g</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Feedback Card -->
+      <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
+        <h3 class="font-bold text-slate-800 text-base mb-2 flex items-center gap-2">
+          <i class="fa-solid fa-comment-medical text-emerald-500"></i> AI 영양 총평 및 피드백
+        </h3>
+        <p id="resFeedback" class="text-slate-600 text-sm leading-relaxed bg-slate-50 p-3.5 rounded-xl border border-slate-100"></p>
+      </div>
+
+      <!-- Items Breakdown List -->
+      <div class="bg-white rounded-3xl p-5 shadow-sm border border-slate-100">
+        <h3 class="font-bold text-slate-800 text-base mb-4 flex items-center gap-2">
+          <i class="fa-solid fa-list-check text-emerald-500"></i> 상세 메뉴 및 칼로리
+        </h3>
+        <div id="resItemsList" class="space-y-3">
+          <!-- Item Dynamic Content -->
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- Footer -->
+  <footer class="text-center py-6 text-xs text-slate-400">
+    <p>AI 분석 결과는 참고용이며, 실제 영양 성분과 차이가 있을 수 있습니다.</p>
+  </footer>
+
+  <!-- App Script -->
+  <script>
+    let base64Image = null;
+
+    const fileInput = document.getElementById('fileInput');
+    const cameraInput = document.getElementById('cameraInput');
+    const imageContainer = document.getElementById('imageContainer');
+    const previewImg = document.getElementById('previewImg');
+    const uploadPlaceholder = document.getElementById('uploadPlaceholder');
+    const reselectBtn = document.getElementById('reselectBtn');
+    const btnCamera = document.getElementById('btnCamera');
+    const btnGallery = document.getElementById('btnGallery');
+    const btnAnalyze = document.getElementById('btnAnalyze');
+    
+    const loadingUI = document.getElementById('loadingUI');
+    const errorAlert = document.getElementById('errorAlert');
+    const errorMessage = document.getElementById('errorMessage');
+    const resultView = document.getElementById('resultView');
+
+    // UI Event Listeners
+    btnGallery.addEventListener('click', () => fileInput.click());
+    btnCamera.addEventListener('click', () => cameraInput.click());
+    imageContainer.addEventListener('click', () => {
+      if (!base64Image) fileInput.click();
+    });
+
+    reselectBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      resetImageSelection();
+    });
+
+    fileInput.addEventListener('change', handleFileSelect);
+    cameraInput.addEventListener('change', handleFileSelect);
+    btnAnalyze.addEventListener('click', analyzeMeal);
+
+    function handleFileSelect(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      if (!file.type.startsWith('image/')) {
+        showError('이미지 파일만 선택 가능합니다.');
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function(event) {
+        base64Image = event.target.result;
+        previewImg.src = base64Image;
+        previewImg.classList.remove('hidden');
+        uploadPlaceholder.classList.add('hidden');
+        reselectBtn.classList.remove('hidden');
+        btnAnalyze.disabled = false;
+        hideError();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function resetImageSelection() {
+      base64Image = null;
+      fileInput.value = '';
+      cameraInput.value = '';
+      previewImg.src = '';
+      previewImg.classList.add('hidden');
+      uploadPlaceholder.classList.remove('hidden');
+      reselectBtn.classList.add('hidden');
+      btnAnalyze.disabled = true;
+      resultView.classList.add('hidden');
+      hideError();
+    }
+
+    async function analyzeMeal() {
+      if (!base64Image) return;
+
+      // Reset states
+      hideError();
+      resultView.classList.add('hidden');
+      loadingUI.classList.remove('hidden');
+      btnAnalyze.disabled = true;
+
+      try {
+        const response = await fetch('/api/generate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ image: base64Image })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.error || '음식 분석에 실패했습니다.');
+        }
+
+        renderResult(data);
+
+      } catch (err) {
+        showError(err.message || '네트워크 오류가 발생했습니다. 다시 시도해주세요.');
+      } finally {
+        loadingUI.classList.add('hidden');
+        btnAnalyze.disabled = false;
+      }
+    }
+
+    function renderResult(data) {
+      document.getElementById('resTotalCal').textContent = data.totalCalories?.toLocaleString() || 0;
+      document.getElementById('resScore').textContent = `${data.score || 0} / 10`;
+      document.getElementById('resCarbs').textContent = `${data.macros?.carbs || 0}g`;
+      document.getElementById('resProtein').textContent = `${data.macros?.protein || 0}g`;
+      document.getElementById('resFat').textContent = `${data.macros?.fat || 0}g`;
+      document.getElementById('resFeedback').textContent = data.feedback || '분석 내용이 없습니다.';
+
+      const listContainer = document.getElementById('resItemsList');
+      listContainer.innerHTML = '';
+
+      if (data.items && data.items.length > 0) {
+        data.items.forEach(item => {
+          const itemEl = document.createElement('div');
+          itemEl.className = 'flex items-center justify-between p-3.5 bg-slate-50 rounded-2xl border border-slate-100';
+          itemEl.innerHTML = `
+            <div>
+              <p class="font-bold text-slate-800 text-sm">${item.name}</p>
+              <p class="text-xs text-slate-400 mt-0.5">분량: ${item.portion} | 탄: ${item.carbs}g · 단: ${item.protein}g · 지: ${item.fat}g</p>
+            </div>
+            <div class="text-right">
+              <span class="font-bold text-emerald-600 text-sm">${item.calories}</span>
+              <span class="text-xs text-slate-400"> kcal</span>
+            </div>
+          `;
+          listContainer.appendChild(itemEl);
+        });
+      } else {
+        listContainer.innerHTML = '<p class="text-xs text-slate-400 text-center py-2">인식된 세부 메뉴 정보가 없습니다.</p>';
+      }
+
+      resultView.classList.remove('hidden');
+      resultView.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function showError(msg) {
+      errorMessage.textContent = msg;
+      errorAlert.classList.remove('hidden');
+    }
+
+    function hideError() {
+      errorAlert.classList.add('hidden');
+    }
+  </script>
+</body>
+</html>
