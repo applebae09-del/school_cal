@@ -1,4 +1,4 @@
-// Next.js API Route 용량 제한 확장 (대용량 이미지 전송 대응)
+// Next.js API Route 용량 제한 확장 (대용량 이미지 수신)
 export const config = {
   api: {
     bodyParser: {
@@ -81,7 +81,7 @@ export default async function handler(req, res) {
       }
     };
 
-    // 요청하신 gemini-3.0-flash-lite 모델 적용
+    // gemini-3.0-flash-lite 모델 적용
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.0-flash-lite:generateContent?key=${apiKey}`;
 
     let response;
