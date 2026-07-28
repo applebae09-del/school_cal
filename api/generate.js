@@ -1,12 +1,13 @@
 export const config = {
   api: {
     bodyParser: {
-      sizeLimit: '10mb',
+      sizeLimit: '10mb', // 큰 이미지 전송 시 용량 초과 에러 방지
     },
   },
 };
 
 export default async function handler(req, res) {
+  // POST 요청만 허용
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Method Not Allowed' });
   }
@@ -22,6 +23,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: '이미지 데이터가 전달되지 않았습니다.' });
     }
 
+    // Base64 Prefix 제거 (data:image/jpeg;base64,... 형태 대응)
     const base64Data = image.replace(/^data:image\/\w+;base64,/, '');
     const mimeType = image.match(/data:(.*?);base64/)?.[1] || 'image/jpeg';
 
@@ -78,7 +80,8 @@ export default async function handler(req, res) {
       }
     };
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.0-flash-lite:generateContent?key=${apiKey}`;
+    // 정식 지원되는 Gemini Flash 모델 URL 사용
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
 
     let response;
     let attempt = 0;
@@ -98,7 +101,7 @@ export default async function handler(req, res) {
           break;
         }
       } catch (err) {
-        // 재시도
+        // 네트워크 에러 시 재시도
       }
 
       attempt++;
@@ -109,8 +112,9 @@ export default async function handler(req, res) {
 
     if (!response || !response.ok) {
       const errorData = await response?.json().catch(() => ({}));
-      const detailedMessage = errorData.error?.message || response?.statusText || 'API 호출 실패';
+      const detailedMessage = errorData.error?.message || response?.statusText || 'Gemini API 호출 실패';
       
+      console.error('Gemini API 오류 상세:', errorData);
       return res.status(response?.status || 500).json({ 
         error: `Gemini API 호출 실패 (${response?.status || 500}): ${detailedMessage}` 
       });
@@ -123,12 +127,14 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: '분석 결과를 생성하지 못했습니다.' });
     }
 
+    // 마크다운 형태 제거 및 JSON 파싱
     resultText = resultText.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
-
     const parsedData = JSON.parse(resultText);
+
     return res.status(200).json(parsedData);
 
   } catch (error) {
+    console.error('Server error:', error);
     return res.status(500).json({ error: '서버 내부 오류가 발생했습니다: ' + error.message });
   }
 }
