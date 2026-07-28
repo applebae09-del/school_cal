@@ -1,7 +1,7 @@
 export const config = {
   api: {
     bodyParser: {
-      sizeLimit: '10mb', // 큰 이미지 전송 시 용량 초과 에러 방지
+      sizeLimit: '10mb', // 대용량 이미지 전송 시 413 Payload Too Large 에러 방지
     },
   },
 };
@@ -23,7 +23,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: '이미지 데이터가 전달되지 않았습니다.' });
     }
 
-    // Base64 Prefix 제거 (data:image/jpeg;base64,... 형태 대응)
+    // Base64 Prefix 및 MimeType 추출
     const base64Data = image.replace(/^data:image\/\w+;base64,/, '');
     const mimeType = image.match(/data:(.*?);base64/)?.[1] || 'image/jpeg';
 
@@ -80,8 +80,8 @@ export default async function handler(req, res) {
       }
     };
 
-    // 정식 지원되는 Gemini Flash 모델 URL 사용
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
+    // 요청하신 Flash-Lite 모델 엔드포인트 URL
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`;
 
     let response;
     let attempt = 0;
@@ -101,12 +101,12 @@ export default async function handler(req, res) {
           break;
         }
       } catch (err) {
-        // 네트워크 에러 시 재시도
+        // 네트워크 타임아웃 발생 시 재시도
       }
 
       attempt++;
       if (attempt < maxRetries) {
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
       }
     }
 
@@ -114,9 +114,8 @@ export default async function handler(req, res) {
       const errorData = await response?.json().catch(() => ({}));
       const detailedMessage = errorData.error?.message || response?.statusText || 'Gemini API 호출 실패';
       
-      console.error('Gemini API 오류 상세:', errorData);
       return res.status(response?.status || 500).json({ 
-        error: `Gemini API 호출 실패 (${response?.status || 500}): ${detailedMessage}` 
+        error: `Gemini API 오류 (${response?.status || 500}): ${detailedMessage}` 
       });
     }
 
@@ -127,14 +126,13 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: '분석 결과를 생성하지 못했습니다.' });
     }
 
-    // 마크다운 형태 제거 및 JSON 파싱
+    // 마크다운 형태 및 불필요한 문자 제거 후 파싱
     resultText = resultText.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
     const parsedData = JSON.parse(resultText);
 
     return res.status(200).json(parsedData);
 
   } catch (error) {
-    console.error('Server error:', error);
-    return res.status(500).json({ error: '서버 내부 오류가 발생했습니다: ' + error.message });
+    return res.status(500).json({ error: '서버 내부 오류: ' + error.message });
   }
 }
