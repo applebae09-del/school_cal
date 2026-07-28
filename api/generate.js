@@ -76,7 +76,7 @@ export default async function handler(req, res) {
     let response;
     let attempt = 0;
     const maxRetries = 5;
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite-preview-09-2025:generateContent?key=${apiKey}`;
 
     while (attempt < maxRetries) {
       try {
