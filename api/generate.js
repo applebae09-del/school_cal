@@ -1,3 +1,12 @@
+// Next.js API Route 용량 제한 확장 (대용량 이미지 수신 설정)
+export const config = {
+  api: {
+    bodyParser: {
+      sizeLimit: '10mb',
+    },
+  },
+};
+
 export default async function handler(req, res) {
   // POST 요청만 허용
   if (req.method !== 'POST') {
@@ -30,11 +39,11 @@ export default async function handler(req, res) {
       {
         "totalCalories": number,
         "macros": {
-          "carbs": number,
-          "protein": number,
-          "fat": number
+          "carbs": number, // 그램(g)
+          "protein": number, // 그램(g)
+          "fat": number // 그램(g)
         },
-        "score": number,
+        "score": number, // 1 ~ 10
         "items": [
           {
             "name": "음식명",
@@ -72,12 +81,11 @@ export default async function handler(req, res) {
       }
     };
 
-    // 올바른 모델 Endpoint 사용 (gemini-1.5-flash)
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${apiKey}`;
-
+    // 지수 백오프(Exponential Backoff) 적용 재시도 로직
     let response;
     let attempt = 0;
     const maxRetries = 5;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite-preview-09-2025:generateContent?key=${apiKey}`;
 
     while (attempt < maxRetries) {
       try {
@@ -93,7 +101,7 @@ export default async function handler(req, res) {
           break;
         }
       } catch (err) {
-        // 네트워크 에러 발생 시 재시도
+        // 네트워크 에러 시 계속 진행
       }
 
       attempt++;
@@ -105,7 +113,7 @@ export default async function handler(req, res) {
 
     if (!response || !response.ok) {
       const errorText = await response?.text();
-      console.error('Gemini API 오류 상세:', errorText);
+      console.error('Gemini API 오류:', errorText);
       return res.status(500).json({ error: 'Gemini API 호출에 실패하였습니다.' });
     }
 
@@ -116,7 +124,7 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: '분석 결과를 생성하지 못했습니다.' });
     }
 
-    // 마크다운 형태의 백틱 블록이 포함되어 전송될 경우 정제
+    // JSON 결과 텍스트 정제
     resultText = resultText.replace(/^```json\s*/, '').replace(/```\s*$/, '').trim();
 
     const parsedData = JSON.parse(resultText);
